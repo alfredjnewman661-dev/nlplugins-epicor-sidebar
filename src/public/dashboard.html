@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Epicor Customer</title>
+  <style>
+    :root {
+      --bg: #1f2937;
+      --bg-card: #374151;
+      --text: #f9fafb;
+      --text-muted: #9ca3af;
+      --accent: #3b82f6;
+      --success: #22c55e;
+      --warning: #eab308;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      padding: 12px;
+    }
+    .loading { text-align: center; padding: 40px; color: var(--text-muted); }
+    .spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid var(--bg-card); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    
+    .not-found { text-align: center; padding: 40px; }
+    .not-found .icon { font-size: 48px; margin-bottom: 12px; }
+    .not-found h3 { color: var(--text-muted); font-weight: 500; }
+    
+    .section { margin-bottom: 16px; }
+    .section-title { font-size: 10px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; font-weight: 600; letter-spacing: 0.5px; }
+    
+    .card { background: var(--bg-card); border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+    .customer-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+    .customer-name { font-weight: 600; font-size: 15px; }
+    .customer-id { color: var(--text-muted); font-size: 11px; }
+    .status-badge { padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; }
+    .status-ok { background: rgba(34, 197, 94, 0.2); color: var(--success); }
+    .status-hold { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+    
+    .info-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .info-item { }
+    .info-label { font-size: 10px; color: var(--text-muted); }
+    .info-value { font-weight: 500; }
+    
+    .list-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .list-item:last-child { border-bottom: none; }
+    .list-primary { font-weight: 500; }
+    .list-secondary { color: var(--text-muted); font-size: 11px; }
+    .list-amount { text-align: right; }
+    .list-amount .value { font-weight: 600; }
+    .list-amount .aging { font-size: 10px; }
+    .aging-current { color: var(--success); }
+    .aging-30 { color: var(--warning); }
+    .aging-60, .aging-90, .aging-over { color: var(--danger); }
+    
+    .ar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+    .ar-item { background: rgba(255,255,255,0.05); padding: 8px; border-radius: 6px; }
+    .ar-value { font-weight: 600; font-size: 14px; }
+    .ar-label { font-size: 9px; color: var(--text-muted); text-transform: uppercase; }
+    
+    .error { background: rgba(239, 68, 68, 0.1); border: 1px solid var(--danger); padding: 12px; border-radius: 8px; text-align: center; }
+    .error .icon { font-size: 24px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="loading">
+      <div class="spinner"></div>
+      <p style="margin-top:12px">Looking up customer...</p>
+    </div>
+  </div>
+  
+  <script>
+    const API_BASE = window.location.origin;
+    const params = new URLSearchParams(window.location.search);
+    const email = params.get('email');
+    const phone = params.get('phone');
+    
+    async function init() {
+      const app = document.getElementById('app');
+      
+      if (!email && !phone) {
+        app.innerHTML = `
+          <div class="not-found">
+            <div class="icon">📧</div>
+            <h3>No contact info</h3>
+            <p style="color:var(--text-muted);margin-top:8px;font-size:12px">Contact email or phone not available</p>
+          </div>
+        `;
+        return;
+      }
+      
+      try {
+        // Lookup customer
+        const query = email ? `email=${encodeURIComponent(email)}` : `phone=${encodeURIComponent(phone)}`;
+        const customerRes = await fetch(`${API_BASE}/api/customer?${query}`);
+        const customerData = await customerRes.json();
+        
+        if (!customerData.found) {
+          app.innerHTML = `
+            <div class="not-found">
+              <div class="icon">🔍</div>
+              <h3>Not in Epicor</h3>
+              <p style="color:var(--text-muted);margin-top:8px;font-size:12px">${email || phone}</p>
+            </div>
+          `;
+          return;
+        }
+        
+        const c = customerData.customer;
+        
+        // Fetch orders, invoices, AR in parallel
+        const [ordersRes, invoicesRes, arRes] = await Promise.all([
+          fetch(`${API_BASE}/api/customer/${c.custId}/orders?limit=5`),
+          fetch(`${API_BASE}/api/customer/${c.custId}/invoices?limit=5`),
+          fetch(`${API_BASE}/api/customer/${c.custId}/ar`)
+        ]);
+        
+        const orders = (await ordersRes.json()).orders || [];
+        const invoices = (await invoicesRes.json()).invoices || [];
+        const ar = (await arRes.json()).aging || {};
+        
+        // Render
+        app.innerHTML = `
+          <div class="section">
+            <div class="card">
+              <div class="customer-header">
+                <div>
+                  <div class="customer-name">${esc(c.name)}</div>
+                  <div class="customer-id">${esc(c.custId)} • ${esc(c.territory || 'No territory')}</div>
+                </div>
+                <span class="status-badge ${c.creditStatus === 'OK' ? 'status-ok' : 'status-hold'}">${c.creditStatus}</span>
+              </div>
+              <div class="info-grid">
+                <div class="info-item">
+                  <div class="info-label">Terms</div>
+                  <div class="info-value">${esc(c.terms) || '—'}</div>
+                </div>
+                <div class="info-item">
+                  <div class="info-label">Credit Limit</div>
+                  <div class="info-value">${formatCurrency(c.creditLimit)}</div>
+                </div>
+                <div class="info-item">
+                  <div class="info-label">Sales Rep</div>
+                  <div class="info-value">${esc(c.salesRep) || '—'}</div>
+                </div>
+                <div class="info-item">
+                  <div class="info-label">Phone</div>
+                  <div class="info-value">${esc(c.phone) || '—'}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="section">
+            <div class="section-title">AR Aging</div>
+            <div class="card">
+              <div class="ar-grid">
+                <div class="ar-item">
+                  <div class="ar-value" style="color:var(--success)">${formatCurrency(ar.current)}</div>
+                  <div class="ar-label">Current</div>
+                </div>
+                <div class="ar-item">
+                  <div class="ar-value" style="color:var(--warning)">${formatCurrency(ar.days30)}</div>
+                  <div class="ar-label">1-30</div>
+                </div>
+                <div class="ar-item">
+                  <div class="ar-value" style="color:var(--danger)">${formatCurrency(ar.days60 + ar.days90 + ar.over90)}</div>
+                  <div class="ar-label">31+</div>
+                </div>
+              </div>
+              <div style="text-align:center;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1)">
+                <div style="font-size:10px;color:var(--text-muted)">Total AR Balance</div>
+                <div style="font-size:18px;font-weight:700">${formatCurrency(ar.total)}</div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="section">
+            <div class="section-title">Open Orders (${orders.length})</div>
+            <div class="card">
+              ${orders.length === 0 ? '<div style="color:var(--text-muted);text-align:center;padding:8px">No open orders</div>' :
+                orders.map(o => `
+                  <div class="list-item">
+                    <div>
+                      <div class="list-primary">SO ${o.orderNum}</div>
+                      <div class="list-secondary">${formatDate(o.orderDate)} • ${o.poNum || 'No PO'}</div>
+                    </div>
+                    <div class="list-amount">
+                      <div class="value">${formatCurrency(o.total)}</div>
+                      <div class="list-secondary">${formatDate(o.needByDate)}</div>
+                    </div>
+                  </div>
+                `).join('')}
+            </div>
+          </div>
+          
+          <div class="section">
+            <div class="section-title">Recent Invoices</div>
+            <div class="card">
+              ${invoices.length === 0 ? '<div style="color:var(--text-muted);text-align:center;padding:8px">No recent invoices</div>' :
+                invoices.map(inv => `
+                  <div class="list-item">
+                    <div>
+                      <div class="list-primary">INV ${inv.invoiceNum}</div>
+                      <div class="list-secondary">${formatDate(inv.invoiceDate)}</div>
+                    </div>
+                    <div class="list-amount">
+                      <div class="value">${formatCurrency(inv.amount)}</div>
+                      <div class="aging ${getAgingClass(inv.aging)}">${inv.paid ? '✓ Paid' : inv.aging}</div>
+                    </div>
+                  </div>
+                `).join('')}
+            </div>
+          </div>
+        `;
+        
+      } catch (error) {
+        console.error('Error:', error);
+        app.innerHTML = `
+          <div class="error">
+            <div class="icon">⚠️</div>
+            <div>Failed to load customer data</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px">${error.message}</div>
+          </div>
+        `;
+      }
+    }
+    
+    function esc(str) { return str ? String(str).replace(/</g, '&lt;').replace(/>/g, '&gt;') : ''; }
+    function formatCurrency(val) { return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0 }).format(val || 0); }
+    function formatDate(d) { return d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'; }
+    function getAgingClass(aging) {
+      if (aging === 'Current') return 'aging-current';
+      if (aging.includes('30')) return 'aging-30';
+      if (aging.includes('60')) return 'aging-60';
+      if (aging.includes('90')) return 'aging-90';
+      return 'aging-over';
+    }
+    
+    init();
+  </script>
+</body>
+</html>

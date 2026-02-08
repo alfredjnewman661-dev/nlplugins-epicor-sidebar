@@ -1,0 +1,22 @@
+{
+  "name": "chatwoot-epicor-sidebar",
+  "version": "1.0.0",
+  "description": "Chatwoot dashboard app for Epicor ERP customer information",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js"
+  },
+  "keywords": ["chatwoot", "epicor", "erp", "integration", "dashboard"],
+  "author": "Alfred J Newman",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "node-fetch": "^3.3.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  }
+}
