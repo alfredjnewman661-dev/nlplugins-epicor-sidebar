@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const { validateLicense } = require("./license");
 
 const app = express();
 app.use(cors());
@@ -225,8 +226,12 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', epicorConfigured: !!EPICOR_CONFIG.apiKey });
 });
 
-app.listen(PORT, () => {
+async function start() {
+  await validateLicense(process.env.NLPLUGINS_LICENSE_KEY);
+  app.listen(PORT, () => {
   console.log(`Epicor Sidebar running on port ${PORT}`);
   console.log(`Dashboard: http://localhost:${PORT}/dashboard`);
   console.log(`Epicor API: ${EPICOR_CONFIG.baseUrl}`);
 });
+}
+start().catch(err => { console.error(err); process.exit(1); });
