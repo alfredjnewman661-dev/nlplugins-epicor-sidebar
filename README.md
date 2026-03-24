@@ -1,3 +1,9 @@
+> **💰 [$79 — Buy Now](https://nlplugins.lemonsqueezy.com/checkout/buy/d6b00b5f-6855-40b1-95be-07793b785389)** | **[Learn More](https://nlplugins.com/plugins/epicor-erp-sidebar.html)** | **[All NL Plugins](https://nlplugins.com)**
+> 
+> One-time purchase · Source code included · 14-day money-back guarantee · [Terms](https://nlplugins.com/terms.html)
+
+---
+
 # Chatwoot Epicor ERP Sidebar Integration
 
 A dashboard app for Chatwoot that displays Epicor ERP customer information directly in the conversation sidebar.
